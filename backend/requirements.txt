@@ -1,0 +1,24 @@
+# Versions match the local dev environment where the slice was tested.
+# Re-check against current upstream docs before pinning for production.
+fastapi==0.115.12
+uvicorn==0.34.2
+pydantic==2.14.2
+pydantic-settings==2.8.1
+SQLAlchemy==2.0.40
+alembic==1.15.2
+langgraph==0.3.31
+PyMuPDF==1.27.2
+rank-bm25==0.2.2
+python-multipart>=0.0.9
+cryptography>=44  # AES-GCM for two-factor secrets; Web Push encryption
+httpx==0.28.1  # identity-provider sign-in, source checks, push alerts
+PyJWT[crypto]==2.10.1  # ID token checks; VAPID signing for push alerts
+# Optional: semantic search + LLM generation
+chromadb==1.5.9
+google-genai==2.34.0
+# Dev
+pytest==8.3.5
+# Optional: shared rate-limit counters (RATE_LIMIT_REDIS_URL)
+# redis>=5.2
+# Production database driver (DATABASE_URL=postgresql+psycopg://...)
+# psycopg[binary]>=3.2

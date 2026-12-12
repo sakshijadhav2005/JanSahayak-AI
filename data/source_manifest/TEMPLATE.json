@@ -1,0 +1,15 @@
+{
+  "source_id": "MH-SCHEME-0001",
+  "scheme_id": null,
+  "title": "Exact title as printed by the publisher",
+  "publisher": "Issuing department",
+  "source_url": "https://department.maharashtra.gov.in/path/to/document.pdf",
+  "document_type": "guideline",
+  "jurisdiction": "Maharashtra",
+  "language": "mr",
+  "published_date": null,
+  "effective_from": null,
+  "effective_to": null,
+  "retrieved_at": "YYYY-MM-DD",
+  "version_label": "as stated by publisher"
+}
