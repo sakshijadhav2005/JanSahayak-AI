@@ -26,27 +26,142 @@ frontend/    React + TypeScript + Vite, mobile-first: home, scheme detail, saved
              staff screens at #/admin; en/hi/mr
 ingestion/   ingest.py: register / preview / review / list sources from the command line
 data/        source_manifest/ (TEMPLATE.json), evaluation/ (benchmark format)
-scripts/     seed_synthetic_demo.py, manage_users.py, evaluate.py, check_sources.py, notify_reviewers.py
+scripts/     seed_synthetic_demo.py, manage_users.py, evaluate.py, check_sources.py, notify_reviewers.py,\n             make_vapid_keys.py
 ```
 
-## Run it locally
+## Setup
+
+### What you need
+
+- **Python 3.11** (tested on 3.11.7). 3.12 should work; older versions won't.
+- **Node.js 20 or newer** with npm (tested on Node 22).
+- **Git.**
+- Optional: **Tesseract** for scanned PDFs, **Redis** if you run several servers, **PostgreSQL** for shared use. None are needed to try the app.
+
+### 1. Get the code
 
 ```bash
-# Backend
+git clone https://github.com/sakshijadhav2005/JanSahayak-AI.git
+cd JanSahayak-AI
+```
+
+### 2. Backend
+
+Run these from `backend/`.
+
+Windows (PowerShell):
+
+```powershell
 cd backend
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+macOS / Linux:
+
+```bash
+cd backend
+python3.11 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-python ../scripts/manage_users.py generate-mfa-key   # put the output in MFA_ENCRYPTION_KEY in .env
-python -m pytest                  # all tests should pass
-python ../scripts/manage_users.py create-admin --email you@department.gov.in --name "Your Name"
-python ../scripts/seed_synthetic_demo.py   # optional: a [SYNTHETIC DEMO] scheme to click around
-python -m uvicorn app.main:app --reload --port 8000
+```
 
-# Frontend (second terminal)
+Then, on any system:
+
+```bash
+python ../scripts/manage_users.py generate-mfa-key
+```
+
+Copy the printed key into `MFA_ENCRYPTION_KEY=` in `backend/.env`. Admins can't sign in without it, so keep a copy somewhere safe: if it's lost, every admin's two-factor setup has to be reset.
+
+The other settings in `.env` already work for local use: SQLite database, no LLM (answers quote the official text), emails printed in the server log. Each setting is explained in [backend/.env.example](backend/.env.example).
+
+Check that everything installed correctly:
+
+```bash
+python -m pytest -q
+```
+
+All tests should pass (one is skipped unless you point it at a Redis server).
+
+Create your admin account. You'll type a password (12 characters or more) at a hidden prompt:
+
+```bash
+python ../scripts/manage_users.py create-admin --email you@department.gov.in --name "Your Name"
+```
+
+Optionally load two clearly marked **[SYNTHETIC DEMO]** schemes, so there's something to click through before real documents are added:
+
+```bash
+python ../scripts/seed_synthetic_demo.py
+```
+
+Start the API, and leave it running:
+
+```bash
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+The database is created and migrated automatically on first start. `http://localhost:8000/api/v1/health` should answer `{"status":"ok",...}`.
+
+### 3. Frontend
+
+In a second terminal:
+
+```bash
 cd frontend
 npm install
-npm run dev                       # http://localhost:5173, proxies /api to :8000
+npm run dev
 ```
+
+Open **http://localhost:5173**. The dev server passes `/api` requests to the backend on port 8000, so both must be running.
+
+### 4. First sign-in
+
+1. Open **http://localhost:5173/#/admin** and sign in with the admin account you created.
+2. Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator or any TOTP app), enter the 6-digit code, and store the 10 recovery codes it shows.
+3. Under **People**, add at least one more reviewer. Everything a reviewer writes (summaries, checklists, eligibility rules) needs a *different* person to approve it, so one account alone can't publish anything.
+
+### 5. Try it
+
+With the demo data loaded:
+
+- **Home**: the demo schemes appear as cards. Open one to see its reviewed summary, documents to bring, steps to apply and eligibility check.
+- **Ask**: try "What is the income limit for the hostel scheme?" in English, or the same question in Hindi or Marathi. Every answer cites the page it came from; a question the documents don't cover gets "not found" instead of a guess.
+- **Staff screens** (`#/admin`): the Overview shows what's waiting for review. **Eligibility rules**, **Checklists** and **Scheme summaries** each let one person write a draft and another approve it beside the cited page text.
+
+### Optional features
+
+All of these are off by default and are set in `backend/.env`; restart the API after changing it.
+
+| Feature | What to set | More |
+|---|---|---|
+| Plain-language answers from an LLM | `LLM_API_KEY`, `LLM_MODEL` (check the provider's current model names) | Answers are used only if every citation and number checks out; otherwise the app quotes the source |
+| Semantic search | `VECTOR_BACKEND=chroma`, `EMBEDDING_MODEL` | Benchmark it on your evaluation questions first |
+| Password reset by email | `EMAIL_BACKEND=smtp` and the `SMTP_*` settings | [Password reset by email](#password-reset-by-email) |
+| Department single sign-on | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | [Sign-in through a department identity provider](#sign-in-through-a-department-identity-provider) |
+| Scanned PDFs (OCR) | Install Tesseract with `eng`, `hin` and `mar` data, then `OCR_ENABLED=true` | [Running it for real](#running-it-for-real) |
+| Scheme alerts for citizens | `python ../scripts/make_vapid_keys.py`, then `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` | Needs HTTPS outside localhost |
+| Shared rate limits | `pip install "redis>=5.2"`, then `RATE_LIMIT_REDIS_URL` | Only needed with several workers or servers |
+| PostgreSQL | `pip install "psycopg[binary]>=3.2"`, then `DATABASE_URL=postgresql+psycopg://...` | Use for anything shared |
+
+### Troubleshooting
+
+- **`Activate.ps1 cannot be loaded`** (Windows): run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then activate again.
+- **Admin sign-in fails with "Two-factor sign-in isn't configured on this server"**: `MFA_ENCRYPTION_KEY` is empty or changed. Set it and restart the API.
+- **The app shows "Couldn't reach JanSahayak"**: the backend isn't running on port 8000, or it stopped with an error. Check its terminal.
+- **Locked out after five wrong passwords**: wait 15 minutes, or run `python ../scripts/manage_users.py reset-password --email ...`.
+- **Lost the authenticator and recovery codes**: another admin uses **Reset two-factor** under People, or run `python ../scripts/manage_users.py reset-2fa --email ...` on the server.
+- **"Too many requests"**: the rate limits apply locally too. Wait the number of seconds shown, or set `RATE_LIMIT_ENABLED=false` while developing.
+- **Password reset emails don't arrive locally**: with `EMAIL_BACKEND=console` they're printed in the API's terminal instead of being sent.
+- **Port 8000 or 5173 is busy**: start uvicorn with another `--port` and change the proxy target in `frontend/vite.config.ts`, or run `npm run dev -- --port 5174`.
+
+## How answers are written
+
+Without `LLM_API_KEY`, answers are **extractive**: they quote the matching official text with its page reference. With a key and model set, the LLM writes a plain-language answer, which is used only if it passes the verifier: every citation must be valid and every number must appear in the cited evidence. Otherwise the app falls back to the extractive answer.
 
 ## Staff accounts
 
@@ -79,10 +194,7 @@ Citizens never need an account. Reviewers and admins sign in at **`/#/admin`**.
 - Until the code is entered, the session can't reach any admin API. Five wrong codes lock the account for 15 minutes and sign it out everywhere. A code can't be used twice.
 - Lost phone and no recovery codes: another admin uses **Reset two-factor** on the People screen, or on the server run `manage_users.py reset-2fa --email ...`. An admin can't reset their own.
 - Secrets are stored encrypted (AES-GCM) under `MFA_ENCRYPTION_KEY`. Without that key, two-factor setup and sign-in return 503, so admins can't sign in. Keep the key in a secret manager with a backup: if you lose or change it, every two-factor setup has to be reset.
-- There are no database migrations yet. A database created before two-factor was added is missing the new columns: delete it and create it again (dev), or add the columns by hand.
 - Every action in the audit log carries the user's account id.
-
-Without `LLM_API_KEY`, answers are **extractive**: they quote the matching official text with its page reference. With a key and model set, the LLM writes a plain-language answer, which is used only if it passes the verifier: every citation must be valid and every number must appear in the cited evidence. Otherwise the app falls back to the extractive answer.
 
 ### Sign-in through a department identity provider
 
