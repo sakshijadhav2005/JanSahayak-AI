@@ -143,7 +143,7 @@ All of these are off by default and are set in `backend/.env`; restart the API a
 | Semantic search | `VECTOR_BACKEND=chroma`, `EMBEDDING_MODEL` | Benchmark it on your evaluation questions first |
 | Password reset by email | `EMAIL_BACKEND=smtp` and the `SMTP_*` settings | [Password reset by email](#password-reset-by-email) |
 | Department single sign-on | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | [Sign-in through a department identity provider](#sign-in-through-a-department-identity-provider) |
-| Scanned PDFs (OCR) | Install Tesseract with `eng`, `hin` and `mar` data, then `OCR_ENABLED=true` | [Running it for real](#running-it-for-real) |
+| Scanned PDFs (OCR) | Install Tesseract and the `eng`, `hin` and `mar` language data, then `OCR_ENABLED=true` (and `OCR_TESSDATA_DIR` if the data is in its own folder) | [Running it for real](#running-it-for-real) |
 | Scheme alerts for citizens | `python ../scripts/make_vapid_keys.py`, then `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` | Needs HTTPS outside localhost |
 | Shared rate limits | `pip install "redis>=5.2"`, then `RATE_LIMIT_REDIS_URL` | Only needed with several workers or servers |
 | PostgreSQL | `pip install "psycopg[binary]>=3.2"`, then `DATABASE_URL=postgresql+psycopg://...` | Use for anything shared |
@@ -219,7 +219,11 @@ Any OpenID Connect provider works, such as a state or department single sign-on,
 - **Daily jobs** (cron or Task Scheduler, from `backend/`):
   - `python ../scripts/check_sources.py` re-downloads every approved source from its official address. When the file has changed, it saves the new file, shows the change on the staff Overview and emails admins. The app keeps citing the approved version until the new one is registered and reviewed.
   - `python ../scripts/notify_reviewers.py` emails each staff member what's waiting for their review.
-- **OCR:** install Tesseract with the English, Hindi and Marathi language data, then set `OCR_ENABLED=true`. Scanned pages are then read by OCR, and those pages are listed on the source so reviewers check them against the scan.
+- **OCR for scanned PDFs:** scanned pages are read by Tesseract and listed on the source, so reviewers check them against the scan.
+  1. Install Tesseract. On Windows: `winget install UB-Mannheim.TesseractOCR`. On Ubuntu: `sudo apt install tesseract-ocr tesseract-ocr-hin tesseract-ocr-mar` (then skip step 2).
+  2. The Windows installer only includes English. Download `eng.traineddata`, `hin.traineddata` and `mar.traineddata` from [tesseract-ocr/tessdata_best](https://github.com/tesseract-ocr/tessdata_best) into a folder you can write to, such as `%LOCALAPPDATA%\JanSahayak\tessdata`.
+  3. In `backend/.env`: `OCR_ENABLED=true` and `OCR_TESSDATA_DIR=` that folder. Set `OCR_TESSERACT_CMD` only if `tesseract` isn't on PATH or in `C:\Program Files\Tesseract-OCR`.
+  4. Check it: `OCR_TESSDATA_DIR=<folder> python -m pytest tests/test_ocr_tesseract.py` reads a scanned page in English, Hindi and Marathi. If something is missing, the app says what when you register a source, instead of failing halfway through.
 - **Evaluation:** `python ../scripts/evaluate.py ../data/evaluation/questions.jsonl` reports source and page recall, abstention accuracy and citation precision. Add `--sweep` to calibrate the abstention thresholds, and `--min-accuracy 0.9` to gate a deploy.
 
 ## Adding a real official document

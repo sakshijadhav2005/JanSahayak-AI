@@ -9,10 +9,14 @@ it came from are listed, so reviewers check them against the scan.
 from __future__ import annotations
 
 import re
+import shutil
 import statistics
+import subprocess
 from dataclasses import dataclass
 
 from collections.abc import Callable
+
+from pathlib import Path
 
 import fitz  # PyMuPDF
 
@@ -45,17 +49,56 @@ class OcrUnavailable(RuntimeError):
     pass
 
 
-def tesseract_ocr(languages: str = "eng+hin+mar", dpi: int = 300) -> OcrFn:
-    """OCR through Tesseract (must be installed, with the language data for `languages`).
+WINDOWS_TESSERACT = Path("C:/Program Files/Tesseract-OCR/tesseract.exe")
+
+
+def find_tesseract(cmd: str = "") -> str:
+    """The Tesseract program: the configured one, else on PATH, else the standard Windows install."""
+    if cmd:
+        if not (Path(cmd).is_file() or shutil.which(cmd)):
+            raise OcrUnavailable(f"OCR_TESSERACT_CMD not found: {cmd}")
+        return cmd
+    found = shutil.which("tesseract") or (str(WINDOWS_TESSERACT) if WINDOWS_TESSERACT.is_file() else None)
+    if not found:
+        raise OcrUnavailable("Tesseract isn't installed (or set OCR_TESSERACT_CMD to its path).")
+    return found
+
+
+def tesseract_ocr(languages: str = "eng+hin+mar", dpi: int = 300, tessdata_dir: str = "",
+                  cmd: str = "", timeout_s: float = 120.0) -> OcrFn:
+    """OCR through the Tesseract program, one rendered page at a time.
+
+    PyMuPDF's built-in OCR layer drops the spaces between Devanagari words, which would make
+    scanned Hindi and Marathi pages unsearchable, so the page image goes to Tesseract itself.
+    tessdata_dir is the folder with the .traineddata files; empty = Tesseract's own.
     Raises OcrUnavailable now rather than failing halfway through a document."""
+    exe = find_tesseract(cmd)
+    base = [exe]
+    if tessdata_dir:
+        if not Path(tessdata_dir).is_dir():
+            raise OcrUnavailable(f"OCR_TESSDATA_DIR doesn't exist: {tessdata_dir}")
+        base += ["--tessdata-dir", tessdata_dir]
     try:
-        tessdata = fitz.get_tessdata()
-    except Exception as e:  # noqa: BLE001 - PyMuPDF raises a generic error when Tesseract is missing
-        raise OcrUnavailable("Tesseract isn't installed or TESSDATA_PREFIX isn't set.") from e
+        listed = subprocess.run([*base, "--list-langs"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise OcrUnavailable(f"Tesseract couldn't be started: {e}") from e
+    have = {line.strip() for line in (listed.stdout + listed.stderr).splitlines()}
+    missing = [lang for lang in languages.split("+") if lang not in have]
+    if missing:
+        where = tessdata_dir or "Tesseract's tessdata folder"
+        raise OcrUnavailable(f"No Tesseract language data for {', '.join(missing)} in {where}.")
 
     def run(page: fitz.Page) -> list[str]:
-        tp = page.get_textpage_ocr(language=languages, dpi=dpi, full=True, tessdata=tessdata)
-        return [" ".join(l.split()) for l in page.get_text("text", textpage=tp).splitlines() if l.strip()]
+        png = page.get_pixmap(dpi=dpi).tobytes("png")
+        try:
+            res = subprocess.run([*base, "stdin", "stdout", "-l", languages, "--psm", "3"],
+                                 input=png, capture_output=True, timeout=timeout_s)
+        except subprocess.TimeoutExpired as e:
+            raise OcrUnavailable(f"Tesseract took longer than {timeout_s:.0f}s on page {page.number + 1}.") from e
+        if res.returncode != 0:
+            raise OcrUnavailable(f"Tesseract failed on page {page.number + 1}: {res.stderr.decode(errors='replace')[:200]}")
+        text = res.stdout.decode("utf-8", errors="replace")
+        return [" ".join(line.split()) for line in text.splitlines() if line.strip()]
 
     return run
 

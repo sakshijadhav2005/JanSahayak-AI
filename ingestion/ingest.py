@@ -65,7 +65,8 @@ def main() -> int:
             ocr = None
             if get_settings().ocr_enabled:
                 from app.services.sources.pdf_parser import tesseract_ocr
-                ocr = tesseract_ocr(get_settings().ocr_languages)  # stops here if Tesseract is missing
+                ocr = tesseract_ocr(get_settings().ocr_languages, tessdata_dir=get_settings().ocr_tessdata_dir,
+                                    cmd=get_settings().ocr_tesseract_cmd)  # stops here if Tesseract is missing
             doc = register_source(db, manifest, args.pdf.read_bytes(), staff_id(db, args.actor), ocr=ocr)
             print(f"Registered {doc.id} ({len(doc.chunks)} chunks, {doc.page_count} pages) as PENDING.")
             if doc.pages_ocr:

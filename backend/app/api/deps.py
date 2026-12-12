@@ -44,7 +44,7 @@ def build_services(settings: Settings) -> Services:
         from app.services.sources.pdf_parser import OcrUnavailable, tesseract_ocr
 
         try:
-            ocr = tesseract_ocr(settings.ocr_languages)
+            ocr = tesseract_ocr(settings.ocr_languages, tessdata_dir=settings.ocr_tessdata_dir, cmd=settings.ocr_tesseract_cmd)
         except OcrUnavailable as e:
             log.error("OCR_ENABLED is set but OCR can't run: %s Scanned pages will be skipped.", e)
     return Services(retriever=Retriever(vector_index), llm=llm, vector_index=vector_index, ocr=ocr)

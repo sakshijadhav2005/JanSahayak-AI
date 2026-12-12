@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     source_watch_dir: str = "../data/raw/changed"
     ocr_enabled: bool = False
     ocr_languages: str = "eng+hin+mar"
+    # Folder with the .traineddata files; empty = use the installed Tesseract's own tessdata.
+    ocr_tessdata_dir: str = ""
+    # The Tesseract program; empty = find it on PATH or in C:\\Program Files\\Tesseract-OCR.
+    ocr_tesseract_cmd: str = ""
 
     # Email, used for password reset links. "none" turns reset-by-email off; "console" logs the
     # message instead of sending it (development only); "smtp" sends through the server below.

@@ -1,6 +1,6 @@
 # Build status against the implementation guide
 
-Last updated: 2026-12-12. Everything below was run locally: 151 backend tests pass (one more runs only against a real Redis), the frontend type-checks and builds, and a live server was smoke-tested in a browser on the synthetic demo data.
+Last updated: 2026-12-12. Everything below was run locally: 153 backend tests pass with Tesseract language data available (one more runs only against a real Redis), the frontend type-checks and builds, and a live server was smoke-tested in a browser on the synthetic demo data.
 
 ## Done (vertical slice, guide section 20)
 
@@ -31,6 +31,7 @@ Last updated: 2026-12-12. Everything below was run locally: 151 backend tests pa
 | 29 Rule review screen | Staff screen to draft eligibility rules (conditions shown back in plain words), review them beside the cited page text and the version in force, with a warning when another rule on the scheme sets the same field; rules now record their author and need a second reviewer (existing rules get their author from the audit log) |
 | 30 Shared rate limits | `RATE_LIMIT_REDIS_URL`: one sliding window in Redis for every worker and server (atomic script, Redis clock); if Redis is unreachable each process counts on its own for 30 s and logs it |
 | 31 Opt-in scheme alerts | "Tell me when this changes" on a scheme page: Web Push with no name, number or account; sent when a source, summary, checklist or rule for the scheme is approved, at most once an hour per browser; only to known push services; encryption checked against RFC 8291's test vector |
+| 32 Real OCR | Scanned pages go to the Tesseract program (PyMuPDF's built-in OCR drops the spaces between Devanagari words); tested on a scanned page in English, Hindi and Marathi; missing program or language data is reported before a document is processed |
 
 ## Not built yet
 
